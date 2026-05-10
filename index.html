@@ -7,400 +7,707 @@
 <meta name="apple-mobile-web-app-title" content="未来HUD" />
 <meta name="theme-color" content="#000000" />
 <meta name="format-detection" content="telephone=no" />
-<title>未来逆算HUD v1.1</title>
+<title>未来逆算HUD v1.2</title>
 <style>
   /* ============================================================
-     未来逆算HUD  v1.1 — 軽装飾版 (v1.0 安定版に視覚装飾のみ追加)
-     - position:fixed / 全画面オーバーレイ / pointer-events 操作 / mix-blend-mode
+     未来逆算HUD  v1.2 — 高級感HUD UI 改修版
+     - JavaScript / JS参照ID/class は v1.1 と完全同一
+     - position:fixed / 全画面overlay / pointer-events 操作 / mix-blend-mode
        / backdrop-filter / カスタム日時UI: 全て不使用
-     - 擬似要素は h2マーカー と info-block / cp-item の角ブラケット (8x8px) のみ。
-       いずれもスコープが小さく画面全体を覆わない。
-     - 通常の文書フローのみ。保存ボタン周辺に重なる要素は一切ない。
+     - 装飾は body の background-image + 小要素スコープの ::before/::after のみ
+     - 保存ボタン周辺に重なる要素なし
      ============================================================ */
+  :root {
+    --bg-0: #000000;
+    --bg-1: #050805;
+    --neon: #00ff88;
+    --neon-bright: #66ffaa;
+    --neon-soft: #5fbd8a;
+    --neon-dim: #4a8a6a;
+    --neon-deep: #1a3326;
+    --warn: #ff5d5d;
+    --amber: #ffb000;
+    --line: rgba(0, 255, 136, 0.45);
+    --line-soft: rgba(0, 255, 136, 0.22);
+    --line-faint: rgba(0, 255, 136, 0.1);
+    --font-mono: "SF Mono", "Menlo", "Consolas", ui-monospace, monospace;
+    --font-jp: -apple-system, "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  }
+
   * { box-sizing: border-box; }
 
   html, body {
     margin: 0;
     padding: 0;
-    background: #000;
-    color: #00ff88;
-    font-family: -apple-system, "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+    background: var(--bg-0);
+    color: var(--neon);
+    font-family: var(--font-jp);
     font-size: 14px;
-    line-height: 1.65;
+    line-height: 1.6;
+    -webkit-text-size-adjust: 100%;
   }
 
-  /* 背景にHUDグリッドと薄い走査線を敷く。
-     擬似要素もposition:fixedも使わず、body自体の background-image に重ねるだけ。
-     scrollと共に動くので "ずれ" の心配なし、保存ボタンや入力欄を一切覆わない。 */
+  /* HUDグリッド + 走査線 (背景画像のみ・固定位置不使用) */
   body {
-    padding: 20px 16px 40px;
+    padding:
+      max(env(safe-area-inset-top), 16px) 14px
+      max(env(safe-area-inset-bottom), 32px) 14px;
     min-height: 100vh;
     background-color: #000;
     background-image:
-      /* 1. 走査線(極薄) */
+      /* 走査線 */
       repeating-linear-gradient(
         to bottom,
-        rgba(0, 255, 136, 0.018) 0,
-        rgba(0, 255, 136, 0.018) 1px,
+        rgba(0, 255, 136, 0.022) 0,
+        rgba(0, 255, 136, 0.022) 1px,
         transparent 1px,
-        transparent 3px),
-      /* 2. 縦線グリッド */
+        transparent 4px),
+      /* 縦線グリッド */
       linear-gradient(90deg,
-        rgba(0, 255, 136, 0.045) 1px,
+        rgba(0, 255, 136, 0.05) 1px,
         transparent 1px),
-      /* 3. 横線グリッド */
+      /* 横線グリッド */
       linear-gradient(
-        rgba(0, 255, 136, 0.045) 1px,
-        transparent 1px);
+        rgba(0, 255, 136, 0.05) 1px,
+        transparent 1px),
+      /* 中央光 */
+      radial-gradient(ellipse at 50% 30%,
+        rgba(0, 255, 136, 0.07) 0%, transparent 60%);
     background-size:
-      100% 3px,
+      100% 4px,
       32px 32px,
-      32px 32px;
-    background-position: 0 0, 0 0, 0 0;
+      32px 32px,
+      100% 100%;
     background-attachment: scroll;
   }
 
-  /* 見出し */
-  h1, h2 {
-    color: #00ff88;
-    margin: 0;
-    font-weight: 700;
+  /* ============================================================
+     ステータスバー (上部)
+     ============================================================ */
+  .statusbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.22em;
+    color: var(--neon-dim);
+    padding: 4px 2px 10px;
+    border-bottom: 1px solid var(--line-faint);
+    margin-bottom: 16px;
   }
-  h1 {
-    font-size: 16px;
-    letter-spacing: 0.16em;
-    border-bottom: 1px solid rgba(0, 255, 136, 0.45);
-    padding-bottom: 8px;
-    margin: 6px 0 18px;
-    text-shadow: 0 0 6px rgba(0, 255, 136, 0.35);
+  .statusbar .led {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--neon);
+    box-shadow:
+      0 0 6px var(--neon),
+      0 0 14px rgba(0, 255, 136, 0.6);
+    animation: led-blink 1.6s steps(2, end) infinite;
   }
-  /* h2 はHUD感のある先頭マーカー (>) を付ける。擬似要素は文字1個分のみで、画面を覆わない。 */
-  h2 {
-    font-size: 13px;
-    color: #5fbd8a;
-    margin: 20px 0 8px;
-    letter-spacing: 0.18em;
-    padding-left: 12px;
-    position: relative;
+  .statusbar .spacer { flex: 1; }
+  @keyframes led-blink { 50% { opacity: 0.25; } }
+
+  /* ============================================================
+     セクションタイトル
+     ============================================================ */
+  .section-title,
+  .zone-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.32em;
+    color: var(--neon-soft);
+    text-shadow: 0 0 4px rgba(0, 255, 136, 0.3);
+    margin: 0 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 500;
   }
-  h2::before {
-    content: ">";
-    position: absolute;
-    left: 0;
-    top: 0;
-    color: #00ff88;
-    font-family: "SF Mono", "Menlo", monospace;
+  .section-title::before,
+  .section-title::after,
+  .zone-label::before,
+  .zone-label::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg,
+      transparent, rgba(0, 255, 136, 0.45), transparent);
+  }
+  .setup-sub {
+    font-size: 12px;
+    color: var(--neon-dim);
+    margin: 0 0 18px;
+    line-height: 1.7;
+    letter-spacing: 0.04em;
   }
 
-  /* ラベル */
+  /* ============================================================
+     パネル (工業機械HUD風)
+     角に L字ブラケット (8x8 ::before/::after, 小スコープ)
+     ============================================================ */
+  .panel {
+    position: relative;
+    border: 1px solid var(--line);
+    background:
+      linear-gradient(180deg,
+        rgba(0, 255, 136, 0.06) 0%,
+        rgba(0, 255, 136, 0.018) 30%,
+        rgba(0, 0, 0, 0.55) 100%);
+    padding: 16px 16px 18px;
+    margin: 14px 0;
+    box-shadow:
+      0 0 18px rgba(0, 255, 136, 0.1),
+      inset 0 0 28px rgba(0, 255, 136, 0.04);
+  }
+  /* 角ブラケット: TL と BR で工業機械的アシンメトリー */
+  .panel::before,
+  .panel::after {
+    content: "";
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border: 0 solid var(--neon);
+    box-shadow: 0 0 5px rgba(0, 255, 136, 0.5);
+  }
+  .panel::before {
+    top: -2px;
+    left: -2px;
+    border-top-width: 2px;
+    border-left-width: 2px;
+  }
+  .panel::after {
+    bottom: -2px;
+    right: -2px;
+    border-bottom-width: 2px;
+    border-right-width: 2px;
+  }
+
+  .panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.26em;
+    color: var(--neon-soft);
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--line-faint);
+    text-transform: uppercase;
+  }
+  .panel-header > span:first-child {
+    color: var(--neon);
+    text-shadow: 0 0 4px rgba(0, 255, 136, 0.4);
+  }
+  .panel-header .meta {
+    color: var(--neon-dim);
+    font-size: 9px;
+    letter-spacing: 0.2em;
+  }
+  .panel-divider {
+    margin: 16px 0 12px;
+    height: 1px;
+    background: linear-gradient(90deg,
+      transparent, rgba(0, 255, 136, 0.4), transparent);
+  }
+  .panel-sublabel {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.26em;
+    color: var(--neon-dim);
+    margin-bottom: 8px;
+  }
+
+  /* ============================================================
+     クロックゾーン (主役)
+     SVGリング + コーナーブラケット + 大型タブラーニュメリック
+     ============================================================ */
+  .clock-zone {
+    margin: 8px 0 22px;
+  }
+  .clock-frame {
+    position: relative;
+    width: min(76vw, 320px);
+    aspect-ratio: 1 / 1;
+    margin: 14px auto 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .clock-frame .ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .clock-frame .corner {
+    position: absolute;
+    width: 22px;
+    height: 22px;
+    border: 0 solid var(--neon);
+    box-shadow: 0 0 5px rgba(0, 255, 136, 0.6);
+  }
+  .clock-frame .corner.tl {
+    top: 0; left: 0;
+    border-top-width: 2px;
+    border-left-width: 2px;
+  }
+  .clock-frame .corner.tr {
+    top: 0; right: 0;
+    border-top-width: 2px;
+    border-right-width: 2px;
+  }
+  .clock-frame .corner.bl {
+    bottom: 0; left: 0;
+    border-bottom-width: 2px;
+    border-left-width: 2px;
+  }
+  .clock-frame .corner.br {
+    bottom: 0; right: 0;
+    border-bottom-width: 2px;
+    border-right-width: 2px;
+  }
+  /* 時計数字本体 — DOM順で他要素の上に来るためz-index不要 */
+  .clock {
+    position: relative;            /* SVGより後置で自然に上に */
+    font-family: var(--font-mono);
+    font-weight: 800;
+    font-size: clamp(34px, 11.5vw, 54px);
+    letter-spacing: 0.04em;
+    color: var(--neon);
+    font-variant-numeric: tabular-nums;
+    text-shadow:
+      0 0 8px rgba(0, 255, 136, 0.85),
+      0 0 22px rgba(0, 255, 136, 0.55),
+      0 0 48px rgba(0, 255, 136, 0.3);
+    margin: 0;
+    line-height: 1;
+  }
+
+  /* ============================================================
+     最終目標パネル
+     ============================================================ */
+  .target-name {
+    font-family: var(--font-jp);
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--neon);
+    text-shadow:
+      0 0 6px rgba(0, 255, 136, 0.55),
+      0 0 18px rgba(0, 255, 136, 0.25);
+    margin: 4px 0 0;
+    word-break: break-word;
+    line-height: 1.3;
+  }
+  .remain-display {
+    font-family: var(--font-mono);
+    font-size: clamp(16px, 5.2vw, 19px);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--neon);
+    font-variant-numeric: tabular-nums;
+    text-shadow:
+      0 0 6px rgba(0, 255, 136, 0.5),
+      0 0 14px rgba(0, 255, 136, 0.2);
+    line-height: 1.4;
+    word-break: keep-all;
+  }
+
+  /* ============================================================
+     中間目標カード (cp-item は JS が生成。クラス名固定)
+     左端に発光バー + 角ブラケットでシャープに
+     ============================================================ */
+  .cp-item {
+    position: relative;
+    border: 1px solid var(--line-soft);
+    background:
+      linear-gradient(180deg,
+        rgba(0, 255, 136, 0.04),
+        rgba(0, 0, 0, 0.4));
+    padding: 12px 14px 12px 18px;
+    margin: 8px 0;
+  }
+  /* 左端の発光バー */
+  .cp-item::before {
+    content: "";
+    position: absolute;
+    top: 0; bottom: 0;
+    left: 0;
+    width: 3px;
+    background: linear-gradient(180deg,
+      var(--neon),
+      rgba(0, 255, 136, 0.35));
+    box-shadow:
+      0 0 6px rgba(0, 255, 136, 0.6),
+      0 0 14px rgba(0, 255, 136, 0.25);
+  }
+  /* 右上の角アクセント */
+  .cp-item::after {
+    content: "";
+    position: absolute;
+    top: -1px;
+    right: -1px;
+    width: 9px;
+    height: 9px;
+    border-top: 1.5px solid var(--neon);
+    border-right: 1.5px solid var(--neon);
+  }
+  .cp-name {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--neon);
+    text-shadow: 0 0 4px rgba(0, 255, 136, 0.3);
+    margin: 0 0 4px;
+    line-height: 1.3;
+  }
+  .cp-date {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: var(--neon-soft);
+    font-variant-numeric: tabular-nums;
+    margin: 0;
+  }
+  .cp-remain {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: var(--neon-dim);
+    margin: 2px 0 0;
+  }
+
+  /* ============================================================
+     入力欄
+     date / time は -webkit-appearance を一切上書きしない (iOS安全)
+     ============================================================ */
   label {
     display: block;
-    font-size: 11px;
-    color: #5a8a70;
-    margin: 8px 0 4px;
-    letter-spacing: 0.1em;
-    font-family: "SF Mono", "Menlo", monospace;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.22em;
+    color: var(--neon-dim);
+    margin: 12px 0 5px;
+    text-transform: uppercase;
   }
 
-  /* 入力 */
   input[type="text"],
   input[type="date"],
   input[type="time"] {
     width: 100%;
-    background: #000;
-    color: #00ff88;
-    border: 1px solid rgba(0, 255, 136, 0.4);
-    padding: 10px 12px;
-    font-size: 16px;        /* iOS Safariの自動ズームを防ぐ */
+    background: rgba(0, 0, 0, 0.85);
+    color: var(--neon);
+    border: 1px solid var(--line);
+    padding: 12px 14px;
+    font-size: 16px;          /* iOS自動ズーム対策 */
     font-family: inherit;
     border-radius: 0;
     color-scheme: dark;
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease;
     margin: 0;
     display: block;
   }
-  input[type="text"]:focus,
-  input[type="date"]:focus,
-  input[type="time"]:focus {
+  input[type="text"] {
+    font-family: var(--font-jp);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+  input[type="date"],
+  input[type="time"] {
+    font-family: var(--font-mono);
+    letter-spacing: 0.06em;
+  }
+  input:focus {
     outline: none;
-    border-color: #00ff88;
+    border-color: var(--neon);
+    box-shadow:
+      0 0 12px rgba(0, 255, 136, 0.4),
+      inset 0 0 8px rgba(0, 255, 136, 0.06);
   }
 
   .dt-row {
     display: flex;
-    gap: 6px;
+    gap: 8px;
   }
   .dt-row > input[type="date"] { flex: 1.4; min-width: 0; }
   .dt-row > input[type="time"] { flex: 1;   min-width: 0; }
 
-  /* ボタン: 通常のbutton, 文書フロー
-     周辺に重なる要素は一切なし。z-indexもposition:fixedも使わない。 */
+  /* ============================================================
+     ボタン (clip-path不使用 → タップ領域は完全な矩形)
+     ============================================================ */
   button {
+    position: relative;
     display: block;
     width: 100%;
-    background: rgba(0, 255, 136, 0.18);
-    color: #00ff88;
-    border: 1px solid #00ff88;
-    padding: 14px 20px;
+    background:
+      linear-gradient(180deg,
+        rgba(0, 255, 136, 0.28) 0%,
+        rgba(0, 255, 136, 0.12) 100%);
+    color: var(--neon);
+    border: 1px solid var(--neon);
+    padding: 16px 20px;
+    font-family: var(--font-jp);
     font-size: 15px;
-    font-family: inherit;
-    letter-spacing: 0.2em;
+    font-weight: 700;
+    letter-spacing: 0.26em;
     cursor: pointer;
-    margin: 18px 0 8px;
+    margin: 22px 0 8px;
     border-radius: 0;
     -webkit-appearance: none;
     appearance: none;
-    box-shadow: 0 0 8px rgba(0, 255, 136, 0.18),
-                inset 0 0 6px rgba(0, 255, 136, 0.1);
-    transition: background 0.12s ease,
-                color 0.12s ease,
-                box-shadow 0.12s ease;
+    text-shadow: 0 0 6px rgba(0, 255, 136, 0.55);
+    box-shadow:
+      0 0 16px rgba(0, 255, 136, 0.4),
+      inset 0 0 14px rgba(0, 255, 136, 0.18);
+    transition:
+      background 0.12s ease,
+      color 0.12s ease,
+      box-shadow 0.12s ease;
+  }
+  /* ボタン両端に角ブラケット (押下領域はオリジナルの矩形のまま) */
+  button::before,
+  button::after {
+    content: "";
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    border: 0 solid var(--neon-bright);
+  }
+  button::before {
+    top: -1px;
+    left: -1px;
+    border-top-width: 2px;
+    border-left-width: 2px;
+  }
+  button::after {
+    bottom: -1px;
+    right: -1px;
+    border-bottom-width: 2px;
+    border-right-width: 2px;
   }
   button:hover {
-    background: rgba(0, 255, 136, 0.28);
-    box-shadow: 0 0 14px rgba(0, 255, 136, 0.35),
-                inset 0 0 8px rgba(0, 255, 136, 0.18);
+    background:
+      linear-gradient(180deg,
+        rgba(0, 255, 136, 0.4) 0%,
+        rgba(0, 255, 136, 0.18) 100%);
+    box-shadow:
+      0 0 24px rgba(0, 255, 136, 0.6),
+      inset 0 0 16px rgba(0, 255, 136, 0.28);
   }
   button:active {
-    background: #00ff88;
+    background: var(--neon);
     color: #000;
-    box-shadow: 0 0 18px rgba(0, 255, 136, 0.7),
-                inset 0 0 10px rgba(255, 255, 255, 0.25);
+    text-shadow: none;
+    box-shadow:
+      0 0 36px var(--neon),
+      inset 0 0 18px rgba(255, 255, 255, 0.35);
   }
 
-  /* メッセージ */
+  /* ============================================================
+     メッセージ (msg.show.ok / msg.show.err — JSが付与するクラス)
+     ============================================================ */
   .msg {
-    margin: 10px 0;
-    padding: 10px 12px;
-    font-size: 13px;
-    letter-spacing: 0.04em;
+    margin: 14px 0 4px;
+    padding: 12px 14px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.1em;
     display: none;
+    border-left: 3px solid;
+    background: rgba(0, 0, 0, 0.4);
   }
   .msg.show { display: block; }
   .msg.ok {
-    color: #00ff88;
-    border: 1px solid #00ff88;
+    color: var(--neon);
     background: rgba(0, 255, 136, 0.1);
+    border-left-color: var(--neon);
+    text-shadow: 0 0 6px rgba(0, 255, 136, 0.5);
+    box-shadow: 0 0 16px rgba(0, 255, 136, 0.2);
   }
   .msg.err {
-    color: #ff5d5d;
-    border: 1px solid #ff5d5d;
-    background: rgba(255, 77, 77, 0.08);
+    color: var(--warn);
+    background: rgba(255, 93, 93, 0.1);
+    border-left-color: var(--warn);
+    text-shadow: 0 0 6px rgba(255, 93, 93, 0.5);
   }
 
-  /* メイン画面 */
-  /* 時計数字に軽いネオングロー */
-  .clock {
-    font-family: "SF Mono", "Menlo", monospace;
-    font-size: 38px;
-    text-align: center;
-    letter-spacing: 0.06em;
-    margin: 14px 0 26px;
-    font-variant-numeric: tabular-nums;
-    color: #00ff88;
-    text-shadow:
-      0 0 6px rgba(0, 255, 136, 0.7),
-      0 0 16px rgba(0, 255, 136, 0.35),
-      0 0 32px rgba(0, 255, 136, 0.18);
-  }
-
-  /* info-block: HUD風の角ブラケットを擬似要素で。
-     擬似要素は1ブロックの範囲(高々8x8px)に閉じ、画面全体は覆わない。 */
-  .info-block {
-    position: relative;
-    border: 1px solid rgba(0, 255, 136, 0.35);
-    padding: 12px 14px;
-    margin: 12px 0;
-    background: rgba(0, 255, 136, 0.025);
-  }
-  .info-block::before,
-  .info-block::after {
-    content: "";
-    position: absolute;
-    width: 9px;
-    height: 9px;
-    border-color: #00ff88;
-  }
-  .info-block::before {
-    top: -1px;
-    left: -1px;
-    border-top: 1.5px solid;
-    border-left: 1.5px solid;
-  }
-  .info-block::after {
-    bottom: -1px;
-    right: -1px;
-    border-bottom: 1.5px solid;
-    border-right: 1.5px solid;
-  }
-
-  .info-label {
+  /* ============================================================
+     フッター
+     ============================================================ */
+  .hud-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: var(--font-mono);
     font-size: 10px;
-    color: #5a8a70;
     letter-spacing: 0.2em;
-    margin-bottom: 6px;
-    font-family: "SF Mono", "Menlo", monospace;
+    color: var(--neon-dim);
+    padding: 14px 0 4px;
+    border-top: 1px solid var(--line-faint);
+    margin-top: 24px;
   }
-  .info-val {
-    font-size: 16px;
-    color: #00ff88;
-    word-break: break-word;
-    text-shadow: 0 0 4px rgba(0, 255, 136, 0.3);
-  }
-  .info-val.remain {
-    font-family: "SF Mono", "Menlo", monospace;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.06em;
-    font-size: 17px;
-  }
-
-  /* 中間目標カードもHUD風コーナーを少しだけ */
-  .cp-item {
-    position: relative;
-    border: 1px solid rgba(0, 255, 136, 0.28);
-    padding: 9px 11px;
-    margin: 8px 0;
-    background: rgba(0, 255, 136, 0.018);
-  }
-  .cp-item::before,
-  .cp-item::after {
-    content: "";
-    position: absolute;
-    width: 7px;
-    height: 7px;
-    border-color: rgba(0, 255, 136, 0.85);
-  }
-  .cp-item::before {
-    top: -1px;
-    left: -1px;
-    border-top: 1.5px solid;
-    border-left: 1.5px solid;
-  }
-  .cp-item::after {
-    bottom: -1px;
-    right: -1px;
-    border-bottom: 1.5px solid;
-    border-right: 1.5px solid;
-  }
-  .cp-name {
-    color: #00ff88;
-    font-size: 14px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-shadow: 0 0 4px rgba(0, 255, 136, 0.25);
-  }
-  .cp-date {
-    color: #5fbd8a;
-    font-size: 11px;
-    margin-top: 3px;
-    font-variant-numeric: tabular-nums;
-    font-family: "SF Mono", "Menlo", monospace;
-    letter-spacing: 0.05em;
-  }
-  .cp-remain {
-    color: #5a8a70;
-    font-size: 11px;
-    margin-top: 2px;
-    font-family: "SF Mono", "Menlo", monospace;
-    letter-spacing: 0.04em;
-  }
-
-  .ver {
-    font-family: "SF Mono", "Menlo", monospace;
-    font-size: 10px;
-    color: #5a8a70;
-    text-align: right;
-    margin-top: 28px;
-    letter-spacing: 0.14em;
-  }
-
-  /* ラベルにも僅かなHUD感 */
-  label {
-    font-family: "SF Mono", "Menlo", monospace;
+  .hud-footer .pulse {
+    color: var(--amber);
+    text-shadow: 0 0 6px rgba(255, 176, 0, 0.5);
   }
 </style>
 </head>
 <body>
 
 <!-- ============================================================
-     画面1 :: 設定 / 編集
+     画面1 :: 設定
      ============================================================ -->
 <div id="setupScreen">
-  <h1>// 未来固定設定</h1>
-
-  <h2>最終目標</h2>
-  <label for="goalName">最終目標名</label>
-  <input id="goalName" type="text" maxlength="40" placeholder="例: アプリ公開" autocomplete="off" />
-
-  <label>最終期限 (日付 / 時刻)</label>
-  <div class="dt-row">
-    <input id="goalDate" type="date" />
-    <input id="goalTime" type="time" />
+  <div class="statusbar">
+    <span class="led"></span>
+    <span>系::初期化</span>
+    <span class="spacer"></span>
+    <span>HUD-v1.2</span>
   </div>
 
-  <h2>中間目標 1</h2>
-  <label for="cp1Name">名称</label>
-  <input id="cp1Name" type="text" maxlength="40" placeholder="例: 試作完成" autocomplete="off" />
-  <label>期限</label>
-  <div class="dt-row">
-    <input id="cp1Date" type="date" />
-    <input id="cp1Time" type="time" />
+  <div class="section-title">// 未来固定設定</div>
+  <p class="setup-sub">
+    最終目標と通過点を入力。<br>
+    確定すると未来は固定される。
+  </p>
+
+  <div class="panel">
+    <div class="panel-header">
+      <span>最終目標</span>
+      <span class="meta">// FINAL TARGET</span>
+    </div>
+    <label for="goalName">最終目標名</label>
+    <input id="goalName" type="text" maxlength="40" placeholder="例: アプリ公開" autocomplete="off" />
+    <label>期限 (日付 / 時刻)</label>
+    <div class="dt-row">
+      <input id="goalDate" type="date" />
+      <input id="goalTime" type="time" />
+    </div>
   </div>
 
-  <h2>中間目標 2</h2>
-  <label for="cp2Name">名称</label>
-  <input id="cp2Name" type="text" maxlength="40" placeholder="例: UI 完成" autocomplete="off" />
-  <label>期限</label>
-  <div class="dt-row">
-    <input id="cp2Date" type="date" />
-    <input id="cp2Time" type="time" />
+  <div class="panel">
+    <div class="panel-header">
+      <span>中間目標 1</span>
+      <span class="meta">// CP-01</span>
+    </div>
+    <label for="cp1Name">名称</label>
+    <input id="cp1Name" type="text" maxlength="40" placeholder="例: 試作完成" autocomplete="off" />
+    <label>期限</label>
+    <div class="dt-row">
+      <input id="cp1Date" type="date" />
+      <input id="cp1Time" type="time" />
+    </div>
   </div>
 
-  <h2>中間目標 3</h2>
-  <label for="cp3Name">名称</label>
-  <input id="cp3Name" type="text" maxlength="40" placeholder="例: ベータ提出" autocomplete="off" />
-  <label>期限</label>
-  <div class="dt-row">
-    <input id="cp3Date" type="date" />
-    <input id="cp3Time" type="time" />
+  <div class="panel">
+    <div class="panel-header">
+      <span>中間目標 2</span>
+      <span class="meta">// CP-02</span>
+    </div>
+    <label for="cp2Name">名称</label>
+    <input id="cp2Name" type="text" maxlength="40" placeholder="例: UI 完成" autocomplete="off" />
+    <label>期限</label>
+    <div class="dt-row">
+      <input id="cp2Date" type="date" />
+      <input id="cp2Time" type="time" />
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <span>中間目標 3</span>
+      <span class="meta">// CP-03</span>
+    </div>
+    <label for="cp3Name">名称</label>
+    <input id="cp3Name" type="text" maxlength="40" placeholder="例: ベータ提出" autocomplete="off" />
+    <label>期限</label>
+    <div class="dt-row">
+      <input id="cp3Date" type="date" />
+      <input id="cp3Time" type="time" />
+    </div>
   </div>
 
   <button id="btnSave" type="button">未来固定 / 保存</button>
   <div id="setupMsg" class="msg"></div>
 
-  <div class="ver">// HUD v1.1 / 未来逆算</div>
+  <div class="hud-footer">
+    <span>HUD v1.2 / 未来逆算</span>
+    <span class="pulse">// 系統初期化</span>
+  </div>
 </div>
 
 <!-- ============================================================
-     画面2 :: メイン
+     画面2 :: メインHUD
      ============================================================ -->
 <div id="mainScreen" style="display:none">
-  <h1>// 未来逆算HUD</h1>
-
-  <div class="clock" id="clock">--:--:--</div>
-
-  <div class="info-block">
-    <div class="info-label">最終目標</div>
-    <div class="info-val" id="goalNameOut">--</div>
+  <div class="statusbar">
+    <span class="led"></span>
+    <span>系::稼働</span>
+    <span class="spacer"></span>
+    <span>HUD-v1.2</span>
   </div>
 
-  <div class="info-block">
-    <div class="info-label">期限</div>
-    <div class="info-val" id="goalDateOut">--</div>
+  <div class="clock-zone">
+    <div class="zone-label">// 現在時刻 // 局所</div>
+    <div class="clock-frame">
+      <svg class="ring" viewBox="0 0 200 200" aria-hidden="true">
+        <circle cx="100" cy="100" r="94" fill="none" stroke="rgba(0,255,136,0.18)" stroke-width="1"/>
+        <circle cx="100" cy="100" r="84" fill="none" stroke="rgba(0,255,136,0.3)"  stroke-width="1"   stroke-dasharray="3 5"/>
+        <circle cx="100" cy="100" r="74" fill="none" stroke="rgba(0,255,136,0.4)"  stroke-width="0.8" stroke-dasharray="40 6 4 6"/>
+        <g stroke="rgba(0,255,136,0.7)" stroke-width="1.5">
+          <line x1="100"   y1="4"     x2="100"   y2="14"/>
+          <line x1="143.5" y1="24.7"  x2="147.5" y2="17.7"/>
+          <line x1="175.3" y1="56.5"  x2="182.3" y2="52.5"/>
+          <line x1="186"   y1="100"   x2="196"   y2="100"/>
+          <line x1="175.3" y1="143.5" x2="182.3" y2="147.5"/>
+          <line x1="143.5" y1="175.3" x2="147.5" y2="182.3"/>
+          <line x1="100"   y1="186"   x2="100"   y2="196"/>
+          <line x1="56.5"  y1="175.3" x2="52.5"  y2="182.3"/>
+          <line x1="24.7"  y1="143.5" x2="17.7"  y2="147.5"/>
+          <line x1="14"    y1="100"   x2="4"     y2="100"/>
+          <line x1="24.7"  y1="56.5"  x2="17.7"  y2="52.5"/>
+          <line x1="56.5"  y1="24.7"  x2="52.5"  y2="17.7"/>
+        </g>
+        <circle cx="100" cy="9" r="2.6" fill="#00ff88"/>
+      </svg>
+      <span class="corner tl"></span>
+      <span class="corner tr"></span>
+      <span class="corner bl"></span>
+      <span class="corner br"></span>
+      <div class="clock" id="clock">--:--:--</div>
+    </div>
   </div>
 
-  <div class="info-block">
-    <div class="info-label">残り時間</div>
-    <div class="info-val remain" id="remainOut">--</div>
+  <div class="panel target-panel">
+    <div class="panel-header">
+      <span>最終目標 // FIXED_FUTURE</span>
+      <span class="meta" id="goalDateOut">--</span>
+    </div>
+    <div class="target-name" id="goalNameOut">--</div>
+    <div class="panel-divider"></div>
+    <div class="panel-sublabel">残り時間 // T-MINUS</div>
+    <div class="remain-display" id="remainOut">--</div>
   </div>
 
-  <div class="info-block">
-    <div class="info-label">中間目標</div>
+  <div class="panel">
+    <div class="panel-header">
+      <span>中間目標 // CHECKPOINTS</span>
+      <span class="meta">x3</span>
+    </div>
     <div id="cpListOut"></div>
   </div>
 
   <button id="btnEdit" type="button">設定を編集</button>
 
-  <div class="ver">// HUD v1.1 / 未来逆算</div>
+  <div class="hud-footer">
+    <span>HUD v1.2 / 未来逆算</span>
+    <span class="pulse">// 時間侵食中</span>
+  </div>
 </div>
 
 <script>
