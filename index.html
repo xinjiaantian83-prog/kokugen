@@ -1,1 +1,555 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="未来HUD" />
+<meta name="theme-color" content="#000000" />
+<meta name="format-detection" content="telephone=no" />
+<title>未来逆算HUD v1.0</title>
+<style>
+  /* ============================================================
+     未来逆算HUD  v1.0 — 最小安定版
+     - 固定位置/オーバーレイ/疑似要素一切なし
+     - 通常の文書フローのみ
+     - iPhone Safari 動作優先
+     ============================================================ */
+  * { box-sizing: border-box; }
 
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #000;
+    color: #00ff88;
+    font-family: -apple-system, "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  body {
+    padding: 16px 14px 32px;
+    min-height: 100vh;
+  }
+
+  /* 見出し */
+  h1, h2 {
+    color: #00ff88;
+    margin: 0;
+    letter-spacing: 0.08em;
+    font-weight: 700;
+  }
+  h1 {
+    font-size: 16px;
+    border-bottom: 1px solid rgba(0, 255, 136, 0.3);
+    padding-bottom: 6px;
+    margin: 8px 0 14px;
+  }
+  h2 {
+    font-size: 13px;
+    color: #5fbd8a;
+    margin: 16px 0 6px;
+    letter-spacing: 0.16em;
+  }
+
+  /* ラベル */
+  label {
+    display: block;
+    font-size: 11px;
+    color: #5a8a70;
+    margin: 8px 0 4px;
+    letter-spacing: 0.1em;
+    font-family: "SF Mono", "Menlo", monospace;
+  }
+
+  /* 入力 */
+  input[type="text"],
+  input[type="date"],
+  input[type="time"] {
+    width: 100%;
+    background: #000;
+    color: #00ff88;
+    border: 1px solid rgba(0, 255, 136, 0.4);
+    padding: 10px 12px;
+    font-size: 16px;        /* iOS Safariの自動ズームを防ぐ */
+    font-family: inherit;
+    border-radius: 0;
+    color-scheme: dark;
+    margin: 0;
+    display: block;
+  }
+  input[type="text"]:focus,
+  input[type="date"]:focus,
+  input[type="time"]:focus {
+    outline: none;
+    border-color: #00ff88;
+  }
+
+  .dt-row {
+    display: flex;
+    gap: 6px;
+  }
+  .dt-row > input[type="date"] { flex: 1.4; min-width: 0; }
+  .dt-row > input[type="time"] { flex: 1;   min-width: 0; }
+
+  /* ボタン: 通常のbutton, 文書フロー */
+  button {
+    display: block;
+    width: 100%;
+    background: rgba(0, 255, 136, 0.18);
+    color: #00ff88;
+    border: 1px solid #00ff88;
+    padding: 14px 20px;
+    font-size: 15px;
+    font-family: inherit;
+    letter-spacing: 0.18em;
+    cursor: pointer;
+    margin: 16px 0 8px;
+    border-radius: 0;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  button:active {
+    background: #00ff88;
+    color: #000;
+  }
+
+  /* メッセージ */
+  .msg {
+    margin: 10px 0;
+    padding: 10px 12px;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    display: none;
+  }
+  .msg.show { display: block; }
+  .msg.ok {
+    color: #00ff88;
+    border: 1px solid #00ff88;
+    background: rgba(0, 255, 136, 0.1);
+  }
+  .msg.err {
+    color: #ff5d5d;
+    border: 1px solid #ff5d5d;
+    background: rgba(255, 77, 77, 0.08);
+  }
+
+  /* メイン画面 */
+  .clock {
+    font-family: "SF Mono", "Menlo", monospace;
+    font-size: 36px;
+    text-align: center;
+    letter-spacing: 0.05em;
+    margin: 12px 0 24px;
+    font-variant-numeric: tabular-nums;
+    color: #00ff88;
+  }
+  .info-block {
+    border: 1px solid rgba(0, 255, 136, 0.3);
+    padding: 10px 12px;
+    margin: 10px 0;
+  }
+  .info-label {
+    font-size: 10px;
+    color: #5a8a70;
+    letter-spacing: 0.18em;
+    margin-bottom: 4px;
+    font-family: "SF Mono", "Menlo", monospace;
+  }
+  .info-val {
+    font-size: 16px;
+    color: #00ff88;
+    word-break: break-word;
+  }
+  .info-val.remain {
+    font-family: "SF Mono", "Menlo", monospace;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.05em;
+  }
+  .cp-item {
+    border: 1px solid rgba(0, 255, 136, 0.25);
+    padding: 8px 10px;
+    margin: 6px 0;
+  }
+  .cp-name {
+    color: #00ff88;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .cp-date {
+    color: #5fbd8a;
+    font-size: 11px;
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+    font-family: "SF Mono", "Menlo", monospace;
+  }
+  .cp-remain {
+    color: #5a8a70;
+    font-size: 11px;
+    margin-top: 2px;
+    font-family: "SF Mono", "Menlo", monospace;
+  }
+
+  .ver {
+    font-family: "SF Mono", "Menlo", monospace;
+    font-size: 10px;
+    color: #5a8a70;
+    text-align: right;
+    margin-top: 24px;
+    letter-spacing: 0.1em;
+  }
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     画面1 :: 設定 / 編集
+     ============================================================ -->
+<div id="setupScreen">
+  <h1>// 未来固定設定</h1>
+
+  <h2>最終目標</h2>
+  <label for="goalName">最終目標名</label>
+  <input id="goalName" type="text" maxlength="40" placeholder="例: アプリ公開" autocomplete="off" />
+
+  <label>最終期限 (日付 / 時刻)</label>
+  <div class="dt-row">
+    <input id="goalDate" type="date" />
+    <input id="goalTime" type="time" />
+  </div>
+
+  <h2>中間目標 1</h2>
+  <label for="cp1Name">名称</label>
+  <input id="cp1Name" type="text" maxlength="40" placeholder="例: 試作完成" autocomplete="off" />
+  <label>期限</label>
+  <div class="dt-row">
+    <input id="cp1Date" type="date" />
+    <input id="cp1Time" type="time" />
+  </div>
+
+  <h2>中間目標 2</h2>
+  <label for="cp2Name">名称</label>
+  <input id="cp2Name" type="text" maxlength="40" placeholder="例: UI 完成" autocomplete="off" />
+  <label>期限</label>
+  <div class="dt-row">
+    <input id="cp2Date" type="date" />
+    <input id="cp2Time" type="time" />
+  </div>
+
+  <h2>中間目標 3</h2>
+  <label for="cp3Name">名称</label>
+  <input id="cp3Name" type="text" maxlength="40" placeholder="例: ベータ提出" autocomplete="off" />
+  <label>期限</label>
+  <div class="dt-row">
+    <input id="cp3Date" type="date" />
+    <input id="cp3Time" type="time" />
+  </div>
+
+  <button id="btnSave" type="button">未来固定 / 保存</button>
+  <div id="setupMsg" class="msg"></div>
+
+  <div class="ver">// HUD v1.0 / 未来逆算</div>
+</div>
+
+<!-- ============================================================
+     画面2 :: メイン
+     ============================================================ -->
+<div id="mainScreen" style="display:none">
+  <h1>// 未来逆算HUD</h1>
+
+  <div class="clock" id="clock">--:--:--</div>
+
+  <div class="info-block">
+    <div class="info-label">最終目標</div>
+    <div class="info-val" id="goalNameOut">--</div>
+  </div>
+
+  <div class="info-block">
+    <div class="info-label">期限</div>
+    <div class="info-val" id="goalDateOut">--</div>
+  </div>
+
+  <div class="info-block">
+    <div class="info-label">残り時間</div>
+    <div class="info-val remain" id="remainOut">--</div>
+  </div>
+
+  <div class="info-block">
+    <div class="info-label">中間目標</div>
+    <div id="cpListOut"></div>
+  </div>
+
+  <button id="btnEdit" type="button">設定を編集</button>
+
+  <div class="ver">// HUD v1.0 / 未来逆算</div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var LS_KEY = 'futureHud.config.v6';
+
+  /* ---------- ヘルパ ---------- */
+  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+  function pad3(n) { var s = '' + n; while (s.length < 3) s = '0' + s; return s; }
+
+  function $ (id) { return document.getElementById(id); }
+
+  /* ---------- 保存 / 読込 ---------- */
+  function saveConfig(c) {
+    try { localStorage.setItem(LS_KEY, JSON.stringify(c)); return true; }
+    catch (e) { return false; }
+  }
+  function loadConfig() {
+    try {
+      var raw = localStorage.getItem(LS_KEY);
+      if (!raw) return null;
+      var c = JSON.parse(raw);
+      if (c && c.goalName && c.goalDate && Array.isArray(c.checkpoints)) return c;
+    } catch (e) {}
+    return null;
+  }
+
+  /* ---------- 日時変換 ---------- */
+  function fromInputs(dateStr, timeStr) {
+    if (!dateStr || !timeStr) return null;
+    var dp = dateStr.split('-');
+    var tp = timeStr.split(':');
+    if (dp.length !== 3 || tp.length < 2) return null;
+    var y = +dp[0], m = +dp[1] - 1, d = +dp[2], h = +tp[0], mi = +tp[1];
+    if (isNaN(y) || isNaN(m) || isNaN(d) || isNaN(h) || isNaN(mi)) return null;
+    var dt = new Date(y, m, d, h, mi, 0, 0);
+    return isNaN(dt.getTime()) ? null : dt;
+  }
+  function toDateStr(d) {
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+  function toTimeStr(d) {
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function defaultDate(daysAhead, hour) {
+    var d = new Date();
+    d.setDate(d.getDate() + daysAhead);
+    d.setHours(hour, 0, 0, 0);
+    return d;
+  }
+
+  /* ---------- 設定画面の入力欄を埋める ---------- */
+  function fillSetup(cfg) {
+    if (cfg) {
+      $('goalName').value = cfg.goalName || '';
+      var gd = new Date(cfg.goalDate);
+      $('goalDate').value = toDateStr(gd);
+      $('goalTime').value = toTimeStr(gd);
+
+      var cps = cfg.checkpoints.slice(0, 3);
+      while (cps.length < 3) cps.push({ name: '', date: defaultDate(30 * (cps.length+1), 18).toISOString() });
+      cps.forEach(function (cp, i) {
+        var n = i + 1;
+        $('cp' + n + 'Name').value = cp.name || '';
+        var cd = new Date(cp.date);
+        $('cp' + n + 'Date').value = toDateStr(cd);
+        $('cp' + n + 'Time').value = toTimeStr(cd);
+      });
+    } else {
+      $('goalName').value = 'アプリ公開';
+      var g = defaultDate(180, 9);
+      $('goalDate').value = toDateStr(g);
+      $('goalTime').value = toTimeStr(g);
+
+      var defs = [
+        { name: '試作完成',   days: 30 },
+        { name: 'UI 完成',    days: 90 },
+        { name: 'ベータ提出', days: 150 }
+      ];
+      defs.forEach(function (def, i) {
+        var n = i + 1;
+        $('cp' + n + 'Name').value = def.name;
+        var d = defaultDate(def.days, 18);
+        $('cp' + n + 'Date').value = toDateStr(d);
+        $('cp' + n + 'Time').value = toTimeStr(d);
+      });
+    }
+  }
+
+  /* ---------- メッセージ表示 ---------- */
+  function showMsg(text, type) {
+    var el = $('setupMsg');
+    el.textContent = text;
+    el.className = 'msg show ' + (type === 'err' ? 'err' : 'ok');
+  }
+  function clearMsg() {
+    var el = $('setupMsg');
+    el.className = 'msg';
+    el.textContent = '';
+  }
+
+  /* ---------- 画面切替 ---------- */
+  function showSetup() {
+    $('mainScreen').style.display = 'none';
+    $('setupScreen').style.display = '';
+    window.scrollTo(0, 0);
+  }
+  function showMain() {
+    $('setupScreen').style.display = 'none';
+    $('mainScreen').style.display = '';
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- 保存処理 ---------- */
+  function doSave() {
+    clearMsg();
+
+    var goalName = ($('goalName').value || '').trim();
+    var goalDateStr = $('goalDate').value;
+    var goalTimeStr = $('goalTime').value;
+
+    if (!goalName)    { showMsg('!! 最終目標名が必要', 'err'); return; }
+    if (!goalDateStr) { showMsg('!! 最終期限の日付が必要', 'err'); return; }
+    if (!goalTimeStr) { showMsg('!! 最終期限の時刻が必要', 'err'); return; }
+    var goalDate = fromInputs(goalDateStr, goalTimeStr);
+    if (!goalDate) { showMsg('!! 最終期限が不正', 'err'); return; }
+
+    var cps = [];
+    for (var n = 1; n <= 3; n++) {
+      var nm = ($('cp' + n + 'Name').value || '').trim();
+      var ds = $('cp' + n + 'Date').value;
+      var ts = $('cp' + n + 'Time').value;
+      if (!nm) { showMsg('!! 中間目標 ' + n + ' の名称が必要', 'err'); return; }
+      if (!ds) { showMsg('!! 中間目標 ' + n + ' の日付が必要', 'err'); return; }
+      if (!ts) { showMsg('!! 中間目標 ' + n + ' の時刻が必要', 'err'); return; }
+      var cd = fromInputs(ds, ts);
+      if (!cd) { showMsg('!! 中間目標 ' + n + ' の期限が不正', 'err'); return; }
+      cps.push({ name: nm, date: cd.toISOString() });
+    }
+    cps.sort(function (a, b) { return new Date(a.date) - new Date(b.date); });
+
+    var cfg = {
+      version: 6,
+      goalName: goalName,
+      goalDate: goalDate.toISOString(),
+      checkpoints: cps,
+      savedAt: new Date().toISOString()
+    };
+
+    var ok = saveConfig(cfg);
+    if (!ok) { showMsg('!! 保存に失敗しました', 'err'); return; }
+
+    showMsg('保存しました // 未来固定', 'ok');
+
+    /* 入力中のフィールドからフォーカスを外して iOS キーボードを閉じる */
+    try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) {}
+
+    /* 800ms後にメイン画面へ遷移 */
+    setTimeout(function () {
+      renderMain();
+      showMain();
+    }, 800);
+  }
+
+  /* ---------- メイン画面の描画 ---------- */
+  function fmtDateTime(d) {
+    return d.getFullYear() + '.' + pad2(d.getMonth()+1) + '.' + pad2(d.getDate())
+      + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function fmtRemain(targetMs, nowMs) {
+    var diff = targetMs - nowMs;
+    var over = diff < 0;
+    if (over) diff = -diff;
+    var days  = Math.floor(diff / 86400000);
+    var hours = Math.floor((diff % 86400000) / 3600000);
+    var mins  = Math.floor((diff % 3600000) / 60000);
+    var secs  = Math.floor((diff % 60000) / 1000);
+    return (over ? '超過 ' : '') +
+      pad3(days) + ' 日 ' + pad2(hours) + ' 時 ' + pad2(mins) + ' 分 ' + pad2(secs) + ' 秒';
+  }
+
+  function renderMain() {
+    var cfg = loadConfig();
+    if (!cfg) return;
+
+    $('goalNameOut').textContent = cfg.goalName;
+    var gd = new Date(cfg.goalDate);
+    $('goalDateOut').textContent = fmtDateTime(gd);
+
+    /* 中間目標一覧（textContentベース） */
+    var listEl = $('cpListOut');
+    while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
+    var nowMs = Date.now();
+    cfg.checkpoints.forEach(function (cp) {
+      var d = new Date(cp.date);
+      var item = document.createElement('div');
+      item.className = 'cp-item';
+
+      var nm = document.createElement('div');
+      nm.className = 'cp-name';
+      nm.textContent = cp.name;
+      item.appendChild(nm);
+
+      var dt = document.createElement('div');
+      dt.className = 'cp-date';
+      dt.textContent = fmtDateTime(d);
+      item.appendChild(dt);
+
+      var rm = document.createElement('div');
+      rm.className = 'cp-remain';
+      var diff = d.getTime() - nowMs;
+      if (diff > 0) {
+        var dd = Math.floor(diff / 86400000);
+        var hh = Math.floor((diff % 86400000) / 3600000);
+        rm.textContent = '残り ' + dd + ' 日 ' + pad2(hh) + ' 時';
+      } else {
+        rm.textContent = '期限超過';
+      }
+      item.appendChild(rm);
+
+      listEl.appendChild(item);
+    });
+  }
+
+  /* ---------- 時計ループ ---------- */
+  function tickClock() {
+    var now = new Date();
+    var clockEl = $('clock');
+    if (clockEl) {
+      clockEl.textContent =
+        pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ':' + pad2(now.getSeconds());
+    }
+    var remainEl = $('remainOut');
+    if (remainEl && $('mainScreen').style.display !== 'none') {
+      var cfg = loadConfig();
+      if (cfg) {
+        var targetMs = new Date(cfg.goalDate).getTime();
+        remainEl.textContent = fmtRemain(targetMs, now.getTime());
+      }
+    }
+  }
+
+  /* ---------- イベント取付 ---------- */
+  $('btnSave').onclick = function () { doSave(); };
+  $('btnEdit').onclick = function () {
+    var cfg = loadConfig();
+    fillSetup(cfg);
+    clearMsg();
+    showSetup();
+  };
+
+  /* ---------- 起動 ---------- */
+  var existing = loadConfig();
+  fillSetup(existing); /* どちらの場合でも入力欄は埋めておく（編集時にすぐ使えるよう） */
+  if (existing) {
+    renderMain();
+    showMain();
+  } else {
+    showSetup();
+  }
+
+  tickClock();
+  setInterval(tickClock, 1000);
+
+})();
+</script>
+
+</body>
+</html>
